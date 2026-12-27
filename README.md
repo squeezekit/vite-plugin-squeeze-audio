@@ -90,6 +90,14 @@ npx skills sync --include @squeezekit/vite-plugin-squeeze-audio
 
 There is also an [llms.txt](llms.txt) with a short summary and links to all documentation.
 
+## Roadmap
+
+Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-audio/issues).
+
+- **Sound sprites.** Put many short sounds into one file, so that a page or game needs fewer requests.
+- **Loops without a gap.** Music that repeats should not need a WAV or FLAC file any more.
+- **More than two channels.** Turn such sounds into stereo. Today they stay as they are.
+
 ## Contributing
 
 Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
