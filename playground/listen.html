@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Original or new?</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 16px/1.5 system-ui;
+      }
+      body {
+        max-width: 44rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      section {
+        margin: 1.5rem 0;
+        padding: 1rem;
+        border: 1px solid #8886;
+        border-radius: 0.75rem;
+      }
+      h2 {
+        margin: 0 0 0.75rem;
+        font-size: 1.1rem;
+      }
+      button {
+        margin: 0 0.5rem 0.5rem 0;
+        padding: 0.5rem 1rem;
+        border: 1px solid #8888;
+        border-radius: 0.5rem;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        border-color: transparent;
+        background: #2563eb;
+        color: white;
+      }
+      small {
+        display: block;
+        opacity: 0.7;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Original or new?</h1>
+    <p>
+      Press a button to listen, and another one to change while it plays. The position stays the same. Press
+      it again to stop. Headphones show the most.
+    </p>
+    <label><input type="checkbox" id="blind" /> Hide which one is which, and mix the order</label>
+    <main></main>
+    <script type="module">
+      const sounds = [/* sounds */]
+      const main = document.querySelector('main')
+      const blind = document.querySelector('#blind')
+      let context
+      let playing
+
+      const stop = () => {
+        for (const source of playing?.sources ?? []) source.stop()
+        playing = undefined
+        for (const button of document.querySelectorAll('button')) button.ariaPressed = 'false'
+      }
+
+      const decode = async ({ data }) => {
+        const bytes = await (await fetch(`data:application/octet-stream;base64,${data}`)).arrayBuffer()
+        return context.decodeAudioData(bytes)
+      }
+
+      async function play(sound, index, buttons) {
+        context ??= new AudioContext()
+        if (playing?.sound === sound && playing.index === index) return stop()
+        if (playing?.sound !== sound) {
+          stop()
+          sound.buffers ??= await Promise.all(sound.versions.map(decode))
+          // All of them play at the same time, and only one can be heard.
+          const start = context.currentTime + 0.05
+          const parts = sound.buffers.map((buffer) => {
+            const source = new AudioBufferSourceNode(context, { buffer, loop: true })
+            const gain = new GainNode(context, { gain: 0 })
+            source.connect(gain).connect(context.destination)
+            // The same length for all, so that they stay together.
+            source.loopEnd = Math.min(...sound.buffers.map(({ duration }) => duration))
+            source.start(start)
+            return { source, gain }
+          })
+          playing = {
+            sound,
+            sources: parts.map((part) => part.source),
+            gains: parts.map((part) => part.gain),
+          }
+        }
+        playing.index = index
+        playing.gains.forEach(({ gain }, i) =>
+          gain.setTargetAtTime(i === index ? 1 : 0, context.currentTime, 0.005),
+        )
+        for (const [i, button] of buttons) button.ariaPressed = String(i === index)
+      }
+
+      function draw() {
+        stop()
+        main.replaceChildren(
+          ...sounds.map((sound) => {
+            const section = document.createElement('section')
+            const title = Object.assign(document.createElement('h2'), { textContent: sound.name })
+            const order = [...sound.versions.keys()]
+            if (blind.checked) order.sort(() => Math.random() - 0.5)
+            const buttons = new Map()
+            for (const [place, index] of order.entries()) {
+              const text = blind.checked ? 'ABC'[place] : sound.versions[index].title
+              const button = Object.assign(document.createElement('button'), { textContent: text })
+              button.ariaPressed = 'false'
+              button.addEventListener('click', () => play(sound, index, buttons))
+              buttons.set(index, button)
+            }
+            const answer = document.createElement('small')
+            const [{ size: before }] = sound.versions
+            const describe = () =>
+              order
+                .map((index, place) => {
+                  const { title, size, about } = sound.versions[index]
+                  const less = index > 0 ? ` (−${Math.round((1 - size / before) * 100)}%, ${about})` : ''
+                  return `${blind.checked ? `${'ABC'[place]} = ` : ''}${title} ${Math.round(size / 1000)} kB${less}`
+                })
+                .join(' · ')
+            answer.textContent = blind.checked ? '' : describe()
+            section.append(title, ...buttons.values(), answer)
+            if (blind.checked) {
+              const show = Object.assign(document.createElement('button'), { textContent: 'Show answer' })
+              show.addEventListener('click', () => (answer.textContent = describe()))
+              answer.before(show)
+            }
+            return section
+          }),
+        )
+      }
+      blind.addEventListener('change', draw)
+      draw()
+    </script>
+  </body>
+</html>

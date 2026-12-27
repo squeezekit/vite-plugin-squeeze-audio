@@ -1,0 +1,25 @@
+# @squeezekit/vite-plugin-squeeze-audio
+
+> A Vite plugin that makes sounds and music smaller at build time, for `<audio>` elements and for scripts such as Howler, Phaser, PixiJS or Web Audio. It writes Opus, and AAC for browsers that cannot play it. It needs ffmpeg, which the user installs.
+
+Install it with `npm install -D @squeezekit/vite-plugin-squeeze-audio` and add `squeezeAudio()` to `plugins` in `vite.config.ts`. It needs Vite 8 or later and Node.js 26 or later, and works without options.
+
+Important details:
+
+- Without ffmpeg, the build still works. Sounds stay as they are, and MP3 files only lose their cover images and tags.
+- Elements get Opus and AAC. A script only gets one URL, so it gets a format that all browsers in `build.target` play. This is AAC with the default target of Vite.
+- Sounds in `public/` keep their name, so they only lose their tags. Import sounds in the code to get smaller files.
+- Speech gets half the data of music. The plugin decides by listening, and `kind` in `sounds` sets it.
+- `vite dev` uses the original files.
+- Settings go into the plugin options or `SQUEEZEKIT_AUDIO_*` environment variables. There are no command line flags.
+- The license is BUSL-1.1, not an open source license. The plugin is free for people and companies with up to US $500,000 a year and up to 50 people. Larger companies need a [license](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md), from US $49 a month. A bundle covers all SqueezeKit packages, from US $99 a month.
+
+## Documentation
+
+- [Options](docs/options.md): every option with type, default and example, and the environment variables
+- [How it works](docs/how-it-works.md): the build steps, and what to know about browsers and limits
+
+## Optional
+
+- [Skill for coding assistants](skills/squeezekit-audio/SKILL.md): step-by-step instructions, included in the npm package and linked with `npx skills sync --include @squeezekit/vite-plugin-squeeze-audio`
+- [Changelog](CHANGELOG.md)
