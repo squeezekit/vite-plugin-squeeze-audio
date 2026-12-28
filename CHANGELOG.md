@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org).
 - Turns surround sound such as 5.1 and 7.1 into stereo, with the mix that Web Audio uses. It gets quieter when it would be too loud. `exclude` files that have to keep all channels
 - A file with ambisonics does not stop the build any more
 - Measures sounds correctly when their title contains the word "data"
+- Works better with Nuxt: finds sounds in `public/`, encodes each sound once instead of twice, and does not make browsers load all formats of a sound early
 
 ## 0.3.0
 

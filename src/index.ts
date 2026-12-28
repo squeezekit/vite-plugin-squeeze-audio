@@ -4,7 +4,9 @@ import {
   originOf,
   publicFiles,
   resolveReplaced,
+  stopPrefetching,
   transformReplaced,
+  withPublicDir,
   type AssetReplacer,
 } from '@squeezekit/core'
 import { COMPONENT, changeComponent, changeHtml, compilerLoader } from '@squeezekit/core/markup'
@@ -71,8 +73,8 @@ export function squeezeAudio(options: AudioOptions = {}): Plugin[] {
   const sprites = spritePlugin(
     () => context,
     (final) => {
-      config = final
-      context = createContext(resolved, final)
+      config = withPublicDir(final)
+      context = createContext(resolved, config)
       compiler = compilerLoader(final.root)
     },
   )
@@ -160,8 +162,10 @@ export function squeezeAudio(options: AudioOptions = {}): Plugin[] {
     name: `${NAME}:output`,
     apply: 'build',
     enforce: 'post',
-    async generateBundle() {
-      if (isServer(this) || !this.environment.config.build.copyPublicDir) return
+    async generateBundle(_, bundle) {
+      if (isServer(this)) return
+      stopPrefetching(bundle, config, context.cache.dir)
+      if (!this.environment.config.build.copyPublicDir) return
       const files = await publicFiles(config, SOUND_FILE)
       await Promise.all(
         files.map(async ({ file, name }) => {

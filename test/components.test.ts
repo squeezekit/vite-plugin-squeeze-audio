@@ -202,3 +202,21 @@ it('uses one file for elements and scripts when it can', async () => {
   })
   expect(html).toBe(`<main><audio src="${OPUS}"></audio><a href="${OPUS}">x</a></main>`)
 })
+
+it('works with Nuxt, which copies public/ itself and loads all files of a page early', async () => {
+  const { files, plugin } = frameworks.vue
+  // Nuxt gives Vite no path for `public/`, and reads the files of a page from the manifest.
+  const nuxt = { name: 'nuxt:test' }
+  const site = await fixture(
+    { ...files('<audio src="/a.wav" controls></audio>'), 'nuxt.config.ts': '', 'public/a.wav': song },
+    {},
+    [plugin(), nuxt],
+  )
+  const output = await site.build({
+    publicDir: false,
+    build: { manifest: true, copyPublicDir: false, rolldownOptions: { input: 'main.js' } },
+  })
+  expect(output.files.filter((file) => /\.(?:webm|m4a)$/.test(file))).toHaveLength(2)
+  const manifest = JSON.parse(await output.text('.vite/manifest.json')) as Record<string, { assets?: [] }>
+  expect(manifest['main.js']!.assets ?? []).toEqual([])
+})
