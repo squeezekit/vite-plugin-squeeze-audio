@@ -35,6 +35,41 @@ export const music = (seconds: number, phase = 0): Channel =>
     )
   })
 
+/** Sound that never repeats itself, and can start again at any time. */
+export function noise(seconds: number, rate = RATE): Channel {
+  let seed = 3
+  let last = 0
+  return Float64Array.from({ length: Math.round(seconds * rate) }, () => {
+    seed = (seed * 48271) % 2147483647
+    last = last * 0.9 + (seed / 2147483647 - 0.5) * 0.4
+    return last
+  })
+}
+
+/** Tones that each have whole waves, so they go on after the end. */
+export function chord(frames: number, frequencies: number[], rate = RATE, volume = 0.4): Channel {
+  const waves = frequencies.map((frequency) => Math.round((frequency * frames) / rate))
+  const each = volume / waves.length
+  return Float64Array.from({ length: frames }, (_, i) =>
+    waves.reduce((sum, count) => sum + each * Math.sin((2 * Math.PI * count * i) / frames), 0),
+  )
+}
+
+/** The melody of `music`, where the last note still rings when the first one starts again. */
+export function ringing(frames: number): Channel {
+  const [song, tail] = [music(frames / RATE), noise(frames / RATE)]
+  return song.map((value, i) => value + 0.05 * tail[i]!)
+}
+
+/** The same with a drum at the start, which begins with a hard step. */
+export function drum(frames: number): Channel {
+  return ringing(frames).map((value, i) => {
+    const t = i / RATE
+    const hit = Math.sin(2 * Math.PI * (50 * t + 6 * (1 - Math.exp(-30 * t))))
+    return value * 0.5 + 0.35 * Math.exp(-14 * t) * hit
+  })
+}
+
 /** Something like a voice: vowels with a pitch that glides, noisy consonants and short breaks. */
 export function voice(seconds: number): Channel {
   let seed = 7
@@ -70,24 +105,51 @@ export function voice(seconds: number): Channel {
   return samples
 }
 
-/** A WAV file with 16 bits. */
-export function wav(channels: Channel[], rate = RATE): Buffer {
+/** The speakers in WAV files, one bit for each. */
+export const LAYOUTS = {
+  '2.1': 0xb,
+  '3.0': 0x7,
+  '3.0(back)': 0x103,
+  '4.0': 0x107,
+  quad: 0x33,
+  'quad(side)': 0x603,
+  '5.0': 0x37,
+  '5.0(side)': 0x607,
+  '5.1': 0x3f,
+  '5.1(side)': 0x60f,
+  '6.1': 0x70f,
+  '7.1': 0x63f,
+  '7.1(wide)': 0xff,
+  /** With two speakers at the ceiling. */
+  '5.1.2': 0x560f,
+} as const
+
+/** A WAV file with 16 bits. Without `speakers`, it does not say what more than two channels are for. */
+export function wav(channels: Channel[], rate = RATE, speakers = 0): Buffer {
   const frames = channels[0]!.length
   const size = frames * channels.length * 2
-  const file = Buffer.alloc(44 + size)
+  const more = speakers ? 24 : 0
+  const start = 44 + more
+  const file = Buffer.alloc(start + size)
   file.write('RIFF', 0)
-  file.writeUInt32LE(36 + size, 4)
+  file.writeUInt32LE(start - 8 + size, 4)
   file.write('WAVEfmt ', 8)
-  file.writeUInt32LE(16, 16)
-  file.writeUInt16LE(1, 20)
+  file.writeUInt32LE(16 + more, 16)
+  file.writeUInt16LE(speakers ? 0xfffe : 1, 20)
   file.writeUInt16LE(channels.length, 22)
   file.writeUInt32LE(rate, 24)
   file.writeUInt32LE(rate * channels.length * 2, 28)
   file.writeUInt16LE(channels.length * 2, 32)
   file.writeUInt16LE(16, 34)
-  file.write('data', 36)
-  file.writeUInt32LE(size, 40)
-  let at = 44
+  if (speakers) {
+    file.writeUInt16LE(22, 36)
+    file.writeUInt16LE(16, 38)
+    file.writeUInt32LE(speakers, 40)
+    file.write('0100000000001000800000aa00389b71', 44, 'hex')
+  }
+  file.write('data', start - 8)
+  file.writeUInt32LE(size, start - 4)
+  let at = start
   for (let i = 0; i < frames; i++) {
     for (const channel of channels) {
       file.writeInt16LE(Math.round(Math.max(-1, Math.min(1, channel[i]!)) * 32767), at)

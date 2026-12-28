@@ -4,13 +4,28 @@ import path from 'node:path'
 import { build, preview } from 'vite'
 import squeezeAudio from '../dist/index.js'
 import { convert } from '../test/helpers.ts'
-import { join, music, silence, tone, voice, wav } from '../test/sounds.ts'
+import {
+  LAYOUTS,
+  RATE,
+  chord,
+  join,
+  music,
+  noise,
+  ringing,
+  silence,
+  tone,
+  voice,
+  wav,
+} from '../test/sounds.ts'
 
 const root = import.meta.dirname
 const file = (...parts) => path.join(root, ...parts)
 
 await Promise.all(['sounds', 'public/originals'].map((dir) => mkdir(file(dir), { recursive: true })))
 const song = wav([music(3), music(3, 1.2)])
+/** Quiet enough that the plugin does not have to change the volume. */
+const parts = (count) =>
+  Array.from({ length: count }, (_, i) => music(3, i * 0.8).map((value) => value * (0.2 + i * 0.04)))
 const sounds = {
   music: wav([music(3.21), music(3.21, 1.2)]),
   voice: wav([voice(4)]),
@@ -18,6 +33,13 @@ const sounds = {
   high: wav([join(tone(1, 0.3, 500, 96_000), tone(1.5, 0.3, 700, 96_000))], 96_000),
   low: wav([join(tone(1, 0.3, 500, 11_025), tone(1.5, 0.3, 700, 11_025), silence(0.1, 11_025))], 11_025),
   same: wav([music(2.345), music(2.345)]),
+  // These are the layouts that Web Audio can mix.
+  surround: wav(parts(6), RATE, LAYOUTS['5.1']),
+  quad: wav(parts(4), RATE, LAYOUTS.quad),
+  // Loops, with as many samples per second as the page uses. Two of them go on evenly.
+  chord: wav([chord(150_123, [131, 330, 523, 1568, 4186], 48_000)], 48_000),
+  rain: wav([noise(3.1, 48_000), noise(3.2, 48_000).slice(4_800)], 48_000),
+  beat: wav([ringing(3 * RATE)]),
 }
 for (const [name, sound] of Object.entries(sounds)) {
   await writeFile(file('sounds', `${name}.wav`), sound)

@@ -5,7 +5,7 @@
  */
 const APPLE_START = 2112
 const FFMPEG_START = 1024
-/** The silence that has to be added in front, in samples. */
+/** What has to be added in front, in samples: silence, or the end of a loop. */
 export const MISSING: number = APPLE_START - FFMPEG_START
 
 /** Finds the content of a box in an M4A file by the names of the boxes around it. */
@@ -38,8 +38,11 @@ export function playedSeconds(file: Buffer): number | undefined {
   return file.readUInt32BE(list + 8) / file.readUInt32BE(movie + 12) || undefined
 }
 
-/** Tells players to skip the silence that was added in front, too. */
-export function skipStart(file: Buffer): Buffer {
+/**
+ * Tells players to skip what was added in front, too. With `length`, they also stop after that
+ * many samples, because a loop has more behind its end.
+ */
+export function skipStart(file: Buffer, length?: number): Buffer {
   const list = boxAt(file, ['moov', 'trak', 'edts', 'elst'])
   const movie = boxAt(file, ['moov', 'mvhd'])
   const track = boxAt(file, ['moov', 'trak', 'tkhd'])
@@ -56,6 +59,10 @@ export function skipStart(file: Buffer): Buffer {
   }
   file.writeInt32BE(APPLE_START, list + 12)
   // The unit of time is one sample here, because of `-movie_timescale`.
-  for (const at of [list + 8, movie + 16, track + 20]) file.writeUInt32BE(file.readUInt32BE(at) - MISSING, at)
+  for (const at of [list + 8, movie + 16, track + 20]) {
+    const played = file.readUInt32BE(at) - MISSING
+    if (length !== undefined && length > played) throw new Error('ffmpeg wrote an M4A file that is too short')
+    file.writeUInt32BE(length ?? played, at)
+  }
   return file
 }

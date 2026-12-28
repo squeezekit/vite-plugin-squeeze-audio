@@ -17,6 +17,8 @@ describe('resolveOptions', () => {
     [{ mono: 'all' }, '"mono" must be one of "same", "effects", true, false, got "all".'],
     [{ loudness: 16 }, '"loudness" must be false or a number from -60 to -5, got 16.'],
     [{ trim: 1 }, '"trim" must be true or false, got 1.'],
+    [{ loop: 'all' }, '"loop" must be one of "auto", true, false, got "all".'],
+    [{ sounds: { 'a/*': { loop: 1 } } }, '"loop" of "a/*" must be one of "auto", true, false, got 1.'],
     [
       { sounds: { 'a/*': { knd: 'music' } } },
       'Unknown option for the sounds "a/*" "knd". Did you mean "kind"?',
@@ -31,7 +33,10 @@ describe('resolveOptions', () => {
   it('lets some sounds have other settings', () => {
     const { sounds } = resolve({
       loudness: -16,
-      sounds: { 'voice/*': { kind: 'speech', bitrate: 40 }, 'fx/*': { loudness: false, mono: true } },
+      sounds: {
+        'voice/*': { kind: 'speech', bitrate: 40 },
+        'fx/*': { loudness: false, mono: true, loop: true },
+      },
     })
     expect(sounds).toEqual([
       {
@@ -42,6 +47,7 @@ describe('resolveOptions', () => {
           mono: 'same',
           loudness: -16,
           trim: false,
+          loop: 'auto',
         },
       },
       {
@@ -52,6 +58,7 @@ describe('resolveOptions', () => {
           mono: true,
           loudness: false,
           trim: false,
+          loop: true,
         },
       },
     ])

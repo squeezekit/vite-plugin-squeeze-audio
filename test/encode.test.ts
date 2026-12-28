@@ -7,7 +7,7 @@ import { planJob } from '../src/context.ts'
 import { FORMATS, encode } from '../src/encode.ts'
 import { resolveOptions, type AudioFormat, type AudioOptions, type Settings } from '../src/options.ts'
 import { decode, project, type Decoded } from './helpers.ts'
-import { join, music, silence, tone, wav, type Channel } from './sounds.ts'
+import { join, music, noise, silence, tone, wav, type Channel } from './sounds.ts'
 
 let program: Ffmpeg
 let root: string
@@ -51,17 +51,6 @@ function shift(a: ArrayLike<number>, b: ArrayLike<number>): number {
   return best
 }
 
-/** Sound that never repeats itself. */
-function noise(seconds: number, rate = 44_100): Channel {
-  let seed = 3
-  let last = 0
-  return Float64Array.from({ length: seconds * rate }, () => {
-    seed = (seed * 48271) % 2147483647
-    last = last * 0.9 + (seed / 2147483647 - 0.5) * 0.4
-    return last
-  })
-}
-
 const level = (samples: Float32Array): number =>
   Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length)
 
@@ -70,7 +59,7 @@ describe.each(['opus', 'aac'] as const)('%s', (format) => {
     'keeps the length and the start with %i samples per second',
     async (rate) => {
       const sound = noise(1, rate)
-      const { channels, rate: own } = await run([sound], format, {}, rate)
+      const { channels, rate: own } = await run([sound], format, { loop: false }, rate)
       expect(channels).toHaveLength(1)
       // Opus always has 48,000 samples per second.
       expect(own).toBe(format === 'opus' ? 48_000 : rate)
@@ -138,6 +127,16 @@ describe('planJob', () => {
     expect(monoOf({ mono: 'effects' }, { frames: 44_100 * 6 })).toBe(false)
     expect(monoOf({ mono: 'effects' }, { mixed: 0.5 })).toBe(false)
     expect(monoOf({ mono: true }, { channels: 1 })).toBe(false)
+  })
+
+  it('keeps the names of files in the cache for one and two channels', () => {
+    const nameOf = (changes = {}) =>
+      JSON.stringify(planJob({ ...analysis, ...changes }, settingsOf({}), 'opus').job)
+    // These texts are a part of the names. After a change, everybody has to encode all sounds again.
+    expect(nameOf()).toBe('{"format":"opus","rate":44100,"mono":false,"gain":0,"bitrate":96}')
+    // Without `loudness`, only a mix of more channels gets quieter.
+    expect(nameOf({ peak: 1.5 })).toBe(nameOf())
+    expect(nameOf({ channels: 1 })).toBe('{"format":"opus","rate":44100,"mono":false,"gain":0,"bitrate":64}')
   })
 
   it('knows how much data a sound needs', () => {

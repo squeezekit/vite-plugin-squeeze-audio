@@ -15,7 +15,7 @@ node playground/build.mjs                    # plays sounds in a browser without
 node playground/listen.mjs song.wav          # a page to hear the difference
 ```
 
-Run `npm run check` and `npm test` before you say that something is done. After changes to encoders, also open the pages of the playground in Chrome and in Safari. `window.report` has the numbers: lengths have to match, and `shift` has to be almost 0.
+Run `npm run check` and `npm test` before you say that something is done. After changes to encoders, also open the pages of the playground in Chrome and in Safari. `window.report` has the numbers: lengths have to match, `shift` has to be almost 0, and `volume` almost 1. For loops, `samples` has to be 0, and `seam` below 6.
 
 ## Code
 
@@ -27,8 +27,11 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 | `src/analyze.ts`  | Decodes a sound once and measures it                                                      |
 | `src/loudness.ts` | How loud a sound is, in LUFS                                                              |
 | `src/speech.ts`   | Tells speech and music apart                                                              |
+| `src/downmix.ts`  | Turns more than two channels into stereo, for the plugin and for ffmpeg                   |
+| `src/loop.ts`     | Finds loops, and gives an encoder what comes before and after them                        |
 | `src/encode.ts`   | The settings of ffmpeg                                                                    |
-| `src/m4a.ts`      | Corrects the start of AAC files, and reads their length                                   |
+| `src/m4a.ts`      | Corrects the start of AAC files, sets the end of loops, and reads the length              |
+| `src/webm.ts`     | Writes Opus loops, because ffmpeg cannot say how much players have to skip                |
 | `src/mp3.ts`      | Removes covers and tags from MP3 files, without ffmpeg                                    |
 | `src/facts.ts`    | Length, channels and memory of a file, without ffmpeg                                     |
 | `src/markup.ts`   | Changes `<audio>` elements, the same for all file types                                   |
@@ -64,6 +67,18 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - Vite puts small files into scripts as `data:video/webm`, which Howler does not know. New files always have `?no-inline`.
 - The limits in `src/speech.ts` belong together. Music that is taken for speech sounds bad, so test many songs before you change one.
 - Two channels that go against each other are silent when they are mixed. `mixed` in `src/analyze.ts` finds this.
+- With more than two channels, only `channels` in an `Analysis` is about the original. Everything else is measured on the stereo mix, or the gain would be wrong. `mixDown` and `downmixFilter` in `src/downmix.ts` have to do the same.
+- `pan` in ffmpeg cuts off a mix that is too loud when a file has whole numbers. `downmixFilter` changes to floats first.
+- ffmpeg guesses the speakers of a WAV file that does not name them. `-guess_layout_max 2` in `src/analyze.ts` stops this, because the channels can be stems or ambisonics.
+- `about.json` files from 0.3.0 have no `downmix` and no `seam`. `analyzeOnce` measures these sounds again when it matters, and writes `about-2.json`, because the cache never replaces a file.
+- Chrome rounds the start of Opus in WebM to whole milliseconds, and ffmpeg writes 6.5 ms. So half a millisecond is missing, which people hear in a loop. `OPUS_SKIP` has to be whole milliseconds.
+- A loop that starts with a beat must not get its own end in front. The encoder would need data for it that the beat needs, and Opus sounds best right after the start of a file. `Seam` in `src/loop.ts` tells both kinds apart. The limits come from 436 real loops, so measure many before you change one.
+- Safari always skips 2112 samples of AAC, but the encoder needs more of the end of a loop to be as good as in the middle. That is why `src/encode.ts` encodes 96 packets more, and then drops them. With 48, some loops started with a quarter of a second that was worse than the rest.
+- AAC loops keep their samples per second. They would be a little faster or slower with others, and layers of music would not stay together.
+- The number of samples in a loop has to be whole after a change of the rate. `asetrate` in `loopFilters` does this. `aresample` alone cuts the last wave off.
+- `asetpts=N/SR/TB` in ffmpeg can be one sample too low, because it calculates with fractions. Set `asettb` to one sample, and use `asetpts=N`.
+- A loop in ffmpeg (`aloop`) is in memory as a whole, which is about 18 MB for a minute of stereo.
+- `<audio loop>` has a gap in every browser, also with WAV. Do not promise more in the documents.
 - Browsers play mono on two speakers, so its loudness counts twice, as with `dualmono` in ffmpeg.
 - Somebody can use the plugin twice. `created` in `src/context.ts` knows the files of all instances.
 - `sideEffects: false` in `package.json` also counts for files in this folder. The playground has its own `package.json`, or its pages would be empty.

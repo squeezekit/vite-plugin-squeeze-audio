@@ -1,10 +1,11 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { digest, fingerprint } from '@squeezekit/core'
 import { beforeAll, describe, expect, it } from 'vite-plus/test'
 import { build as viteBuild } from 'vite'
 import squeezeAudio from '../src/index.ts'
 import { convert, decode, fixture, page, project, type Output } from './helpers.ts'
-import { join, music, silence, tone, voice, wav } from './sounds.ts'
+import { LAYOUTS, RATE, chord, join, music, ringing, silence, tone, voice, wav } from './sounds.ts'
 
 let song: Buffer
 let mp3: Buffer
@@ -201,6 +202,175 @@ describe('public/', () => {
       expect((await output.read(name)).toString('latin1', 4, 8)).toBe('ftyp')
     const { build: plain } = await fixture(await files(), { public: false })
     expect((await (await plain()).read('a.mp3')).equals(mp3)).toBe(true)
+  })
+})
+
+describe('more than two channels', () => {
+  /** Loud enough that its mix has to become quieter. */
+  const parts = [0, 1, 2, 3, 4, 5].map((phase) => music(3, phase).map((value) => value * 1.5))
+  const surround = wav(parts, RATE, LAYOUTS['5.1'])
+  const files = {
+    'index.html': page(),
+    'main.js': `import a from './a.wav'\nconsole.log(a)`,
+    'a.wav': surround,
+  }
+
+  it('become stereo, also in public/', async () => {
+    const { build, messages } = await fixture(
+      { ...files, 'public/b.wav': surround },
+      { report: 'verbose', public: 'encode' },
+    )
+    const output = await build()
+    expect(sounds(output)).toEqual(['a.m4a', 'b.wav'])
+    for (const name of [/a-.*m4a$/, 'b.wav'])
+      expect((await decode(await output.read(name), 'm4a')).channels).toHaveLength(2)
+    expect(messages.join('\n')).toMatch(
+      /a\.wav {2}.* music in AAC, 6 channels became stereo, -\d\.\d dB\n.*public\/b\.wav/,
+    )
+  })
+
+  it('become one when the mix has the same sound on both sides', async () => {
+    const center = parts.map((channel, i) => (i === 2 ? channel : silence(3)))
+    const { build, messages } = await fixture(
+      { ...files, 'a.wav': wav(center, RATE, LAYOUTS['5.1']) },
+      { report: 'verbose' },
+    )
+    const { channels } = await decode(await (await build()).read(/a-.*m4a$/), 'm4a')
+    expect(channels).toHaveLength(1)
+    expect(messages.join('\n')).toMatch(/a\.wav {2}.* music in AAC, 6 channels became one$/)
+  })
+
+  it('stay when the file does not say what they are for', async () => {
+    const { build, messages } = await fixture({ ...files, 'a.wav': wav(parts) }, { report: 'verbose' })
+    const output = await build()
+    expect((await output.read(/a-.*wav$/)).equals(wav(parts))).toBe(true)
+    expect(messages.join('\n')).toContain(
+      'skipped a.wav: it has 6 channels, and it is not clear for which speakers',
+    )
+  })
+
+  it('stay when a new file would not be much smaller, even if the mix has to become quieter', async () => {
+    const { build, messages } = await fixture(
+      {
+        ...files,
+        'main.js': `import a from './a.ogg'\nconsole.log(a)`,
+        'a.ogg': await convert(surround, 'ogg', '-c:a', 'libopus', '-b:a', '96k'),
+      },
+      { report: 'verbose' },
+    )
+    expect(sounds(await build())).toEqual(['a.ogg'])
+    expect(messages.join('\n')).toContain('skipped a.ogg: a new file would not be much smaller')
+  })
+
+  it('are measured again when the cache comes from 0.3.0', async () => {
+    const { build } = await fixture(files)
+    const expected = await sizes(await build())
+    const key = digest(surround, fingerprint(['analysis', 1]))
+    const old = JSON.stringify({ channels: 6, rate: RATE, frames: 3 * RATE, peak: 0.5, loudness: -20 })
+    const { root, build: again } = await fixture({
+      ...files,
+      [`node_modules/.cache/squeezekit/audio/${key}/about.json`]: old,
+    })
+    for (let i = 0; i < 2; i++) expect(await sizes(await again())).toEqual(expected)
+    const about = path.join(root, 'node_modules/.cache/squeezekit/audio', key, 'about.json')
+    expect(await readFile(about, 'utf8')).toBe(old)
+  })
+})
+
+describe('loops', () => {
+  const frames = 2 * RATE + 37
+  const loop = wav([chord(frames, [220, 277, 330])])
+  const quiet = (frequency: number): Buffer =>
+    wav([join(silence(0.3), tone(0.5, 0.4, frequency), silence(0.4))])
+  const files = {
+    'index.html': page(),
+    'main.js': `import a from './a.wav'\nimport b from './b.wav'\nconsole.log(a, b)`,
+    'a.wav': loop,
+    'b.wav': wav([ringing(2 * RATE)]),
+  }
+  const lengthOf = async (output: Output, name: RegExp, extension: string): Promise<number> =>
+    (await decode(await output.read(name), extension)).channels[0]!.length
+
+  it('are found without any options, and say so', async () => {
+    const { build, messages } = await fixture(files, { report: 'verbose' })
+    const old = await build()
+    expect(await lengthOf(old, /a-.*m4a$/, 'm4a')).toBe(frames)
+    expect(await lengthOf(old, /b-.*m4a$/, 'm4a')).toBe(2 * RATE)
+    const modern = await build(MODERN)
+    expect(await lengthOf(modern, /a-.*webm$/, 'webm')).toBe(Math.round((frames * 48_000) / RATE))
+    expect(await lengthOf(modern, /b-.*webm$/, 'webm')).toBe(96_000)
+    const text = messages.join('\n')
+    expect(text).toMatch(/a\.wav {2}.* music in AAC, repeats without a gap\n.*b\.wav.* repeats without a gap/)
+    expect(text).toMatch(/a\.wav {2}.* music in Opus, repeats without a gap/)
+  })
+
+  it('stay as they were when somebody turns it off', async () => {
+    const { build, messages } = await fixture(files, { report: 'verbose', loop: false })
+    expect(sounds(await build(MODERN))).toEqual(['a.webm', 'b.webm'])
+    expect(messages.join('\n')).not.toContain('repeats')
+  })
+
+  it('are never cut in an element that plays them again and again', async () => {
+    const { build, messages } = await fixture(
+      {
+        'index.html': page().replace(
+          '<body>',
+          '<body><audio loop src="a.wav"></audio><audio loop><source src="b.wav"></audio><audio src="c.wav"></audio>',
+        ),
+        'main.js': '',
+        'a.wav': quiet(440),
+        'b.wav': quiet(450),
+        'c.wav': quiet(460),
+      },
+      { trim: true, formats: ['aac'], report: 'verbose' },
+    )
+    const output = await build()
+    const lengths = await Promise.all([/a-/, /b-/, /c-/].map((name) => lengthOf(output, name, 'm4a')))
+    expect(lengths.slice(0, 2)).toEqual([1.2 * RATE, 1.2 * RATE])
+    expect(lengths[2]! / RATE).toBeCloseTo(0.555, 2)
+    expect(messages.join('\n').match(/without silence/g)).toHaveLength(1)
+  })
+
+  describe('with a cache from 0.3.0', () => {
+    let cacheDir: string
+    let before: Record<string, number>
+    let about: string
+
+    beforeAll(async () => {
+      const { root, build } = await fixture(files, { loop: false })
+      before = await sizes(await build(MODERN))
+      cacheDir = path.join(root, 'node_modules/.cache/squeezekit/audio')
+      const key = digest(loop, fingerprint(['analysis', 1]))
+      about = path.join(cacheDir, key, 'about.json')
+      for (const file of await readdir(cacheDir, { recursive: true })) {
+        if (!file.endsWith('about.json')) continue
+        const { seam: _, ...old } = JSON.parse(await readFile(path.join(cacheDir, file), 'utf8'))
+        await writeFile(path.join(cacheDir, file), JSON.stringify(old))
+      }
+    })
+
+    it('stay as they were without ffmpeg', async () => {
+      const { PATH } = process.env
+      process.env['PATH'] = '/nothing'
+      try {
+        const { build, messages } = await fixture(files, { cacheDir })
+        expect(await sizes(await build(MODERN))).toEqual(before)
+        expect(messages.join('\n')).toContain('0 created')
+        expect(messages.join('\n')).not.toContain('missing')
+      } finally {
+        process.env['PATH'] = PATH
+      }
+    })
+
+    it('are measured again', async () => {
+      const old = await readFile(about, 'utf8')
+      const { build } = await fixture(files, { cacheDir })
+      const { build: fresh } = await fixture(files)
+      const expected = await sizes(await fresh(MODERN))
+      expect(expected).not.toEqual(before)
+      for (let i = 0; i < 2; i++) expect(await sizes(await build(MODERN))).toEqual(expected)
+      expect(await readFile(about, 'utf8')).toBe(old)
+    })
   })
 })
 

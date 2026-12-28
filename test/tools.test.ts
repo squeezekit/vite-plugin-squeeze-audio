@@ -3,9 +3,9 @@ import path from 'node:path'
 import { findFfmpeg } from '@squeezekit/core/ffmpeg'
 import { expect, it } from 'vite-plus/test'
 import { encode } from '../src/encode.ts'
-import { SOUND_FILE, measureSound } from '../src/tools.ts'
+import { SOUND_FILE, measureSound, trySound } from '../src/tools.ts'
 import { convert, project } from './helpers.ts'
-import { music, wav } from './sounds.ts'
+import { LAYOUTS, RATE, music, wav } from './sounds.ts'
 
 it('knows how long new files play', async () => {
   const root = await project({ 'package.json': '{}', 'a.wav': wav([music(2)]) })
@@ -43,4 +43,19 @@ it('knows the memory of a decoded sound', async () => {
   }
   await writeFile(path.join(root, 'b.wav'), 'nothing')
   expect(await measureSound(path.join(root, 'b.wav'))).toBeUndefined()
+})
+
+it('knows how small more than two channels get', async () => {
+  const channels = [0, 1, 2, 3, 4, 5].map((phase) => music(2, phase))
+  const root = await project({
+    'package.json': '{}',
+    'known.wav': wav(channels, RATE, LAYOUTS['5.1']),
+    'unknown.wav': wav(channels),
+  })
+  const ffmpeg = (await findFfmpeg({ root }))!
+  const bytes = (await trySound(ffmpeg, path.join(root, 'known.wav')))!
+  // Two seconds of stereo with about 96 kilobits per second.
+  expect(bytes).toBeGreaterThan(12_000)
+  expect(bytes).toBeLessThan(36_000)
+  expect(await trySound(ffmpeg, path.join(root, 'unknown.wav'))).toBeUndefined()
 })

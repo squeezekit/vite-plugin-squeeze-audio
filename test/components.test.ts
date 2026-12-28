@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
@@ -6,8 +7,8 @@ import vue from '@vitejs/plugin-vue'
 import type { InlineConfig, PluginOption } from 'vite'
 import { beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { AudioOptions } from '../src/index.ts'
-import { fixture, page, type Files, type Fixture } from './helpers.ts'
-import { music, wav } from './sounds.ts'
+import { decode, fixture, page, type Files, type Fixture } from './helpers.ts'
+import { join, music, silence, wav } from './sounds.ts'
 
 const MODERN: InlineConfig = { build: { target: ['chrome120', 'firefox121', 'safari18', 'ios18'] } }
 const OPUS = '/assets/a-HASH.webm'
@@ -60,11 +61,22 @@ interface Rendered extends Fixture {
 async function render(
   name: keyof typeof frameworks,
   body: string,
-  { script, config, options }: { script?: string; config?: InlineConfig; options?: AudioOptions } = {},
+  {
+    script,
+    config,
+    options,
+    files: more,
+  }: { script?: string; config?: InlineConfig; options?: AudioOptions; files?: Files } = {},
 ): Promise<Rendered> {
   const { plugin, files } = frameworks[name]
   const result = await fixture(
-    { 'index.html': page(), 'package.json': '{"type":"module"}', 'a.wav': song, ...files(body, script) },
+    {
+      'index.html': page(),
+      'package.json': '{"type":"module"}',
+      'a.wav': song,
+      ...more,
+      ...files(body, script),
+    },
     { report: 'verbose', ...options },
     [plugin()],
   )
@@ -123,6 +135,31 @@ describe.each(['react', 'vue', 'svelte'] as const)('%s', (name) => {
         : ['<audio><source src={a} type="audio/wav" /></audio>', `import a from './a.wav'`]
     const { html } = await render(name, body, { script })
     expect(html).toBe(`<main><audio>${both}</audio></main>`)
+  })
+
+  it.each([
+    ['loop', true],
+    // Code can turn it on, so nothing is cut off.
+    [name === 'vue' ? ':loop="url === 1"' : 'loop={url === 1}', true],
+    [name === 'vue' ? ':loop="false"' : 'loop={false}', false],
+    ['controls', false],
+  ])('keeps silence only for an element with a loop: %s', async (attribute, keeps) => {
+    const body = `<audio ${attribute} src=${name === 'vue' ? '"./b.wav"' : '{b}'}></audio>`
+    const { build } = await render(name, body, {
+      script: name === 'vue' ? '' : `import b from './b.wav'`,
+      files: { 'b.wav': wav([join(silence(0.3), music(1), silence(0.4))]) },
+      options: { trim: true },
+    })
+    // A script only knows the file, so the import itself can still have a short one.
+    const { dir, files } = await build(MODERN)
+    const lengths = await Promise.all(
+      files
+        .filter((file) => file.endsWith('.webm'))
+        .map(
+          async (file) => (await decode(await readFile(path.join(dir, file)), 'webm')).channels[0]!.length,
+        ),
+    )
+    expect(Math.max(...lengths) / 48_000).toBeCloseTo(keeps ? 1.7 : 1.055, 1)
   })
 
   it('leaves URLs alone that are only known at runtime', async () => {

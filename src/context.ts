@@ -39,7 +39,7 @@ const EFFECT_SECONDS = 5
 export const WORTH_IT = 0.8
 /** Silence that `trim` leaves, in seconds. A sound must not start in the middle of a wave. */
 const MARGIN = { start: 0.005, end: 0.05 }
-/** The loudest peak after `loudness`: -1 dB. Encoders can make it a little louder. */
+/** The loudest peak after `loudness` or a downmix: -1 dB. Encoders can make it a little louder. */
 const HIGHEST_PEAK = 10 ** (-1 / 20)
 
 export const MIME: Record<string, string> = {
@@ -78,10 +78,13 @@ export interface Context {
   config: ResolvedConfig
   report: Report
   cache: Cache
-  /** The one file for a sound that a script loads. Without one, the original stays. */
-  squeeze(file: string): Promise<string | undefined>
+  /**
+   * The one file for a sound that a script loads. Without one, the original stays. `repeats`
+   * says that an element plays it in a loop, so nothing can be cut off.
+   */
+  squeeze(file: string, repeats?: boolean): Promise<string | undefined>
   /** All files that an element needs, best first. Without any, the original stays. */
-  versions(file: string): Promise<Version[] | undefined>
+  versions(file: string, repeats?: boolean): Promise<Version[] | undefined>
   /** A file for `public/`, where the name has to stay the same. */
   squeezePublic(file: string): Promise<string | undefined>
   /** Whether Vite puts a sound into the page or script that uses it, and nothing else has to happen. */
@@ -90,40 +93,54 @@ export interface Context {
 
 const hasEdits = ({ loudness, trim, mono }: Settings): boolean => loudness !== false || trim || mono === true
 
-/** Decides what happens to a sound. */
+/** Whether sounds from 0.3.0 can be loops: they start and end in the middle of a sound. */
+const canLoop = ({ rate, frames, start, end, speech }: Analysis): boolean =>
+  !speech && Math.max(start, frames - end) < rate / 100
+
+/** Decides what happens to a sound. `repeats` says that an element plays it again and again. */
 export function planJob(
-  { channels, rate, frames, peak, loudness, start, end, same, mixed, speech }: Analysis,
+  { channels, downmix, rate, frames, peak, loudness, start, end, same, mixed, speech, seam }: Analysis,
   settings: Settings,
   format: AudioFormat,
-): { job: EncodeJob; kind: SoundKind } {
+  repeats = false,
+): { job: EncodeJob; kind: SoundKind; loops: boolean } {
   const kind = settings.kind ?? (speech ? 'speech' : 'music')
   const { mono } = settings
   let one: EncodeJob['mono'] = false
-  if (channels === 2 && mono !== false) {
+  if (channels > 1 && mono !== false) {
     const isEffect = mono === 'effects' && frames / rate <= EFFECT_SECONDS && mixed >= 0.7
     if (same) one = 'left'
     else if (mono === true || isEffect) one = 'mix'
   }
 
+  const isLoop = settings.loop === 'auto' ? seam === 'even' || seam === 'beat' : settings.loop
+  const isWhole = isLoop || (repeats && settings.loop === 'auto')
   let part: EncodeJob['part']
-  if (settings.trim) {
+  if (settings.trim && !isWhole) {
     const from = Math.max(0, start - Math.round(MARGIN.start * rate))
     const to = Math.min(frames, end + Math.round(MARGIN.end * rate))
     if (from > 0 || to < frames) part = { start: from, end: to }
   }
 
+  const room = 20 * Math.log10(HIGHEST_PEAK / peak)
   let gain = 0
   if (settings.loudness !== false && loudness !== undefined) {
-    const room = 20 * Math.log10(HIGHEST_PEAK / peak)
     gain = Math.min(settings.loudness - loudness, room)
-    if (Math.abs(gain) < 0.1) gain = 0
+  } else if (downmix) {
+    // Channels can be too loud together, even when none of them is alone.
+    gain = Math.min(0, room)
   }
+  if (Math.abs(gain) < 0.1) gain = 0
 
   // Sounds with few samples per second have no high tones, but the others need most of the data.
   const detail = Math.min(1, Math.max(0.6, Math.sqrt(rate / 44_100)))
   const isMono = channels === 1 || one !== false
   const bitrate = settings.bitrate[kind] * (isMono ? 2 / 3 : 1) * (format === 'aac' ? 1.4 : 1) * detail
-  return { job: { format, rate, mono: one, part, gain, bitrate }, kind }
+  const job: EncodeJob = { format, rate, mono: one, part, gain, bitrate }
+  // AAC always starts and ends exactly where the original does. Only the waves have to meet.
+  const even = seam === 'even'
+  const loop = isLoop && (even || format === 'opus') && { frames, even }
+  return { job: { ...job, ...(downmix && { downmix }), ...(loop && { loop }) }, kind, loops: isLoop }
 }
 
 export function createContext(options: ResolvedOptions, config: ResolvedConfig): Context {
@@ -143,8 +160,8 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
     matches: createFilter(pattern, null, { resolve: root }),
     settings,
   }))
-  const { bitrate, mono, loudness, trim } = options
-  const general: Settings = { kind: undefined, bitrate, mono, loudness, trim }
+  const { bitrate, mono, loudness, trim, loop } = options
+  const general: Settings = { kind: undefined, bitrate, mono, loudness, trim, loop }
   const settingsFor = (file: string): Settings =>
     special.find(({ matches }) => matches(file))?.settings ?? general
 
@@ -169,27 +186,44 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
 
   const analyzeOnce = async (file: string, content: Buffer): Promise<Analysis | undefined> => {
     const key = digest(content, fingerprint(['analysis', VERSION]))
-    const known = await cache.find(key, 'about.json')
-    if (known) return JSON.parse(await readFile(known.file, 'utf8')) as Analysis
-    const ffmpeg = await encoderFor(file, formats)
-    if (!ffmpeg) return undefined
-    const about = await cache.store(key, 'about.json', async () =>
-      Buffer.from(JSON.stringify(await analyze(ffmpeg, file))),
-    )
-    return JSON.parse(await readFile(about.file, 'utf8')) as Analysis
+    const read = async (name: string): Promise<Analysis | undefined> => {
+      const about = await cache.find(key, name)
+      return about && (JSON.parse(await readFile(about.file, 'utf8')) as Analysis)
+    }
+    const measure = async (name: string, ffmpeg: Ffmpeg | undefined): Promise<Analysis | undefined> => {
+      if (!ffmpeg) return undefined
+      await cache.store(key, name, async () => Buffer.from(JSON.stringify(await analyze(ffmpeg, file))))
+      return read(name)
+    }
+    const old = await read('about.json')
+    if (!old) return measure('about.json', await encoderFor(file, formats))
+    // Version 0.3.0 did not measure everything, and files in the cache are never replaced.
+    const isMissing = old.channels > 2 && old.downmix === undefined
+    if (!isMissing && !(old.seam === undefined && canLoop(old))) return old
+    const again = await read('about-2.json')
+    if (again) return again
+    if (isMissing) return measure('about-2.json', await encoderFor(file, formats))
+    // Without ffmpeg, the files that 0.3.0 made are still there.
+    const ffmpeg = await findFfmpeg({ root, chosen: options.ffmpeg }).catch(() => undefined)
+    return (await measure('about-2.json', ffmpeg)) ?? old
   }
 
   /** Creates a file in one format, or returns nothing when the original is better. */
-  const encoded = async (file: string, format: AudioFormat): Promise<Result | undefined> => {
+  const encoded = async (
+    file: string,
+    format: AudioFormat,
+    repeats: boolean,
+  ): Promise<Result | undefined> => {
     const content = await readFile(file)
     const settings = settingsFor(file)
     const analysis = await analyzeOnce(file, content)
     if (!analysis) return undefined
-    if (analysis.channels > 2) {
-      report.skipped(report.relative(file), '', 'it has more than two channels')
+    if (analysis.downmix === false) {
+      const reason = `it has ${analysis.channels} channels, and it is not clear for which speakers`
+      report.skipped(report.relative(file), '', reason)
       return undefined
     }
-    const { job, kind } = planJob(analysis, settings, format)
+    const { job, kind, loops } = planJob(analysis, settings, format, repeats)
     // The key does not contain the version of ffmpeg. A build server that gets the cache from
     // somewhere else then needs no ffmpeg at all.
     const key = digest(content, fingerprint([VERSION, job]))
@@ -201,13 +235,15 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
       if (!ffmpeg?.encoders.has(encoder)) return undefined
       variant = await cache.store(key, name, () => encode(ffmpeg, file, job))
     }
-    const changes = job.gain !== 0 || job.part !== undefined || (settings.mono === true && job.mono !== false)
+    // A lower volume only because of the downmix is no reason for a larger file.
+    const changesVolume = settings.loudness !== false && job.gain !== 0
+    const changes = changesVolume || job.part !== undefined || (settings.mono === true && job.mono !== false)
     const lossless = (await readFacts(file))?.lossless ?? false
     if (!changes && variant.bytes >= content.length * (lossless ? 1 : WORTH_IT)) {
       report.skipped(report.relative(file), '', 'a new file would not be much smaller')
       return undefined
     }
-    return finish(file, variant, type, { before: content.length, after: variant.bytes, kind, job })
+    return finish(file, variant, type, { before: content.length, after: variant.bytes, kind, job, loops })
   }
 
   /** Removes covers and tags. This needs no ffmpeg. */
@@ -223,11 +259,11 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
 
   const results = new Map<string, Promise<Result | undefined>>()
   /** Creates each file only once, and applies the `onError` option. */
-  const once = (file: string, way: AudioFormat | 'clean'): Promise<Result | undefined> => {
-    const id = `${way} ${file}`
+  const once = (file: string, way: AudioFormat | 'clean', repeats = false): Promise<Result | undefined> => {
+    const id = `${way} ${repeats} ${file}`
     let result = results.get(id)
     if (!result) {
-      result = (way === 'clean' ? cleaned(file) : encoded(file, way)).catch((error: unknown) => {
+      result = (way === 'clean' ? cleaned(file) : encoded(file, way, repeats)).catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : String(error)
         const message = `Cannot change the sound ${report.relative(file)}: ${reason}.`
         if (options.onError === 'fail') {
@@ -254,13 +290,15 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
     config,
     report,
     cache,
-    async squeeze(file) {
+    async squeeze(file, repeats) {
       if (isOwn(file)) return undefined
-      return told(file, (await once(file, common)) ?? (await once(file, 'clean')))?.file
+      return told(file, (await once(file, common, repeats)) ?? (await once(file, 'clean')))?.file
     },
-    async versions(file) {
+    async versions(file, repeats) {
       if (isOwn(file)) return undefined
-      const [last, ...first] = await Promise.all([common, ...better].map((format) => once(file, format)))
+      const [last, ...first] = await Promise.all(
+        [common, ...better].map((format) => once(file, format, repeats)),
+      )
       const fallback = last ?? (await once(file, 'clean'))
       // A format that only some browsers play has to be smaller than the one for all.
       const list = first.filter((result) => result && !(fallback && result.bytes >= fallback.bytes))

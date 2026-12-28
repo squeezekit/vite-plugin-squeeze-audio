@@ -6,6 +6,13 @@ import type { Context, Version } from './context.ts'
 const LOSSLESS = /\.(?:wav|aiff?|flac)(?:[?#]|$)/i
 const IS_OPUS = /\bopus\b/i
 
+/** Whether an element can play its sound again and again. Only `loop={false}` says that it never does. */
+function repeats(tag: Tag, code: string): boolean {
+  const loop = find(tag, 'loop')
+  if (!loop) return false
+  return loop.value !== undefined || !/=\s*["{]\s*false\s*["}]$/.test(code.slice(loop.start, loop.end))
+}
+
 /** Removes an attribute, with the space in front of it. */
 function removeAttribute(
   output: MagicString,
@@ -70,14 +77,14 @@ export function audioChanger(
       if (!file || (await inlines(file))) return
       // Without `src`, other sources or a spread would decide what plays.
       const canHaveSources = sources.length === 0 && !dynamic && tag.spread === undefined
-      const list = canHaveSources ? await versions(file) : undefined
+      const list = canHaveSources ? await versions(file, repeats(tag, code)) : undefined
       if (list && !(list.length === 1 && dialect.accepts(tag.name, 'src'))) {
         const added = sourcesFor(list, textOf(tag), dialect)
         removeAttribute(output, tag, src)
         if (tag.selfClosing) output.update(tag.openEnd - 2, tag.openEnd, `>${added}</${tag.name}>`)
         else output.appendLeft(tag.openEnd, added)
       } else {
-        const single = list ? list[0]!.file : await squeeze(file)
+        const single = list ? list[0]!.file : await squeeze(file, repeats(tag, code))
         if (!single) return
         if (!dialect.accepts(tag.name, 'src'))
           return skip(src.value ?? '', 'its other sources are in the way')
@@ -97,7 +104,7 @@ export function audioChanger(
     }
     const file = await fileOf(best)
     if (!file || (await inlines(file))) return
-    const list = await versions(file)
+    const list = await versions(file, repeats(tag, code))
     if (!list) return
     // The original stays where it is when browsers can still need it.
     const added = list.filter(({ file: created }) => created !== undefined)

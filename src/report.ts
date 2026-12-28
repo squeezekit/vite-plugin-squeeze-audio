@@ -10,15 +10,18 @@ export interface Entry {
   kind?: SoundKind
   /** Missing when only tags were removed. */
   job?: EncodeJob
+  loops?: boolean
 }
 
-function describe({ kind, job }: Entry): string {
+function describe({ kind, job, loops }: Entry): string {
   if (!job) return 'only without its tags'
-  const { format, mono, part, gain } = job
+  const { format, mono, part, gain, downmix } = job
+  const channels = downmix ? `${downmix[0].length} channels` : 'two channels'
   return [
     `${kind} in ${format === 'opus' ? 'Opus' : 'AAC'}`,
-    mono && 'two channels became one',
+    (mono || downmix) && `${channels} became ${mono ? 'one' : 'stereo'}`,
     part && 'without silence',
+    loops && 'repeats without a gap',
     gain !== 0 && `${gain > 0 ? '+' : ''}${gain.toFixed(1)} dB`,
   ]
     .filter(Boolean)

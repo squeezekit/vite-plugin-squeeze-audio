@@ -31,6 +31,8 @@ When two channels become one. That needs less data, and half of the memory when 
 - `'effects'` also mixes short sounds of up to 5 seconds. Sounds that would lose too much stay as they are.
 - `true` always mixes, and `false` never does.
 
+Sounds with more than two channels [become stereo](how-it-works.md#what-to-know) first, also with `false`.
+
 ### `loudness`
 
 **Type:** `number | false`\
@@ -43,14 +45,25 @@ Makes all sounds equally loud, in LUFS. `-16` is common for websites and podcast
 **Type:** `boolean`\
 **Default:** `false`
 
-Removes silence at the start and at the end. Everything below -60 dB counts as silence. Do not use it for sounds that have to stay in time with others.
+Removes silence at the start and at the end. Everything below -60 dB counts as silence. Loops keep it, and so do sounds in an `<audio loop>` element. Do not use it for other sounds that have to stay in time.
+
+### `loop`
+
+**Type:** `'auto' | boolean`\
+**Default:** `'auto'`
+
+Which sounds have to [repeat without a gap](how-it-works.md#loops) when a script plays them, such as music in a game.
+
+- `'auto'` finds sounds whose end goes on in the start.
+- `true` treats every sound like that, also with silence at its ends. Use it in [`sounds`](#sounds) for sounds that play together and have to stay in time, and for a loop that the plugin does not find. `report: 'verbose'` shows which ones it found.
+- `false` never does.
 
 ### `sounds`
 
 **Type:** `Record<string, SoundSettings>`\
 **Default:** `{}`
 
-Other settings for some sounds, by glob. The first one that matches is used. Each can have `mono`, `loudness` and `trim`, and these two:
+Other settings for some sounds, by glob. The first one that matches is used. Each can have `mono`, `loudness`, `trim` and `loop`, and these two:
 
 | Setting   | Meaning                                                                                     |
 | --------- | ------------------------------------------------------------------------------------------- |
@@ -64,6 +77,7 @@ squeezeAudio({
   sounds: {
     '**/podcast/*': { kind: 'speech', loudness: -16 },
     '**/ui/*.wav': { mono: true, trim: true },
+    '**/music/layers/*': { loop: true },
   },
 })
 ```
@@ -95,7 +109,7 @@ Only change sounds that match. Globs are resolved from the Vite root.
 **Type:** `string | RegExp | (string | RegExp)[]`\
 **Default:** `null`
 
-Never change sounds that match.
+Never change sounds that match. Use it for files with more than two channels that have to keep all of them.
 
 ## Build
 

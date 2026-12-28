@@ -13,9 +13,9 @@ export async function trySound(ffmpeg: Ffmpeg, file: string): Promise<number | u
     analyze(ffmpeg, file),
     readFacts(file),
   ])
-  if (analysis.channels > 2) return undefined
-  const { bitrate, mono, loudness, trim } = resolveOptions({}, {})
-  const { job } = planJob(analysis, { kind: undefined, bitrate, mono, loudness, trim }, 'opus')
+  if (analysis.downmix === false) return undefined
+  const { bitrate, mono, loudness, trim, loop } = resolveOptions({}, {})
+  const { job } = planJob(analysis, { kind: undefined, bitrate, mono, loudness, trim, loop }, 'opus')
   const { length } = await encode(ffmpeg, file, job)
   return length < content.length * (facts?.lossless ? 1 : WORTH_IT) ? length : undefined
 }

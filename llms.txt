@@ -10,6 +10,8 @@ Important details:
 - Elements get Opus and AAC. A script only gets one URL, so it gets a format that all browsers in `build.target` play. This is AAC with the default target of Vite.
 - Sounds in `public/` keep their name, so they only lose their tags. Import sounds in the code to get smaller files.
 - Speech gets half the data of music. The plugin decides by listening, and `kind` in `sounds` sets it.
+- Loops repeat without a gap when a script plays them, such as with Howler, Phaser or `AudioBufferSourceNode`. The plugin finds them by listening, and `loop: true` in `sounds` sets it. `<audio loop>` has a gap in every browser and format, also with WAV.
+- Surround sound such as 5.1 becomes stereo, with the mix of Web Audio. A file that does not say for which speakers its channels are stays as it is. `exclude` files that use their channels for something else, such as stems or ambisonics.
 - `vite dev` uses the original files.
 - Settings go into the plugin options or `SQUEEZEKIT_AUDIO_*` environment variables. There are no command line flags.
 - The license is BUSL-1.1, not an open source license. The plugin is free for people and companies with up to US $500,000 a year and up to 50 people. Larger companies need a [license](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md), from US $49 a month. A bundle covers all SqueezeKit packages, from US $99 a month.

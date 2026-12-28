@@ -17,6 +17,7 @@ export type {
   AudioFormat,
   AudioOptions,
   BitrateOptions,
+  LoopMode,
   MonoMode,
   SoundEdits,
   SoundKind,

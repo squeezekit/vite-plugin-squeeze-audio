@@ -7,12 +7,17 @@ export type SoundKind = 'speech' | 'music'
 /** When two channels become one. */
 export type MonoMode = 'same' | 'effects' | boolean
 
+/** Which sounds repeat without a gap. */
+export type LoopMode = 'auto' | boolean
+
 export interface SoundEdits {
   /**
    * When two channels become one, which needs less data and half of the memory.
    * - `'same'` does it when both channels are the same.
    * - `'effects'` also mixes short sounds of up to 5 seconds, as long as they lose nothing.
    * - `true` always mixes, and `false` never does.
+   *
+   * Sounds with more than two channels become stereo first, also with `false`.
    * @default 'same'
    */
   mono?: MonoMode
@@ -23,10 +28,19 @@ export interface SoundEdits {
    */
   loudness?: number | false
   /**
-   * Removes silence at the start and at the end.
+   * Removes silence at the start and at the end, but never from a loop.
    * @default false
    */
   trim?: boolean
+  /**
+   * Which sounds have to repeat without a gap when a script plays them, such as music in a game.
+   * - `'auto'` finds sounds whose end goes on in the start.
+   * - `true` treats every sound like that, also with silence at its ends. Use it for sounds that
+   *   play together and have to stay in time.
+   * - `false` never does.
+   * @default 'auto'
+   */
+  loop?: LoopMode
 }
 
 /** Settings for some sounds. */
@@ -74,7 +88,7 @@ export interface AudioOptions extends SoundEdits {
   ffmpeg?: string
   /** Only change sounds that match. */
   include?: FilterPattern
-  /** Never change sounds that match. */
+  /** Never change sounds that match, for example files that have to keep more than two channels. */
   exclude?: FilterPattern
   /**
    * Where finished sounds are kept.
@@ -105,6 +119,7 @@ export interface Settings {
   mono: MonoMode
   loudness: number | false
   trim: boolean
+  loop: LoopMode
 }
 
 export interface ResolvedOptions extends Omit<Settings, 'kind'> {
@@ -124,7 +139,7 @@ export interface ResolvedOptions extends Omit<Settings, 'kind'> {
 export const NAME = '@squeezekit/vite-plugin-squeeze-audio'
 const ENV = 'SQUEEZEKIT_AUDIO_'
 
-const EDIT_KEYS = ['mono', 'loudness', 'trim'] as const
+const EDIT_KEYS = ['mono', 'loudness', 'trim', 'loop'] as const
 const SOUND_KEYS = ['kind', 'bitrate', ...EDIT_KEYS] as const
 /** The names of all options. */
 export const OPTION_NAMES: readonly string[] = [
@@ -150,10 +165,11 @@ function bitrateOf(value: unknown, label: string): number {
 }
 
 function editsOf(input: SoundEdits, base: Required<SoundEdits>, label: string): Required<SoundEdits> {
-  const { mono, loudness, trim } = input
-  const edits = { ...base, ...given({ mono, loudness, trim }) }
+  const { mono, loudness, trim, loop } = input
+  const edits = { ...base, ...given({ mono, loudness, trim, loop }) }
   check.oneOf(edits.mono, ['same', 'effects', true, false], `"mono"${label}`)
   check.flag(edits.trim, `"trim"${label}`)
+  check.oneOf(edits.loop, ['auto', true, false], `"loop"${label}`)
   const { loudness: target } = edits
   if (target !== false && !(typeof target === 'number' && target >= -60 && target <= -5)) {
     throw check.error(`"loudness"${label} must be false or a number from -60 to -5, got ${show(target)}.`)
@@ -180,7 +196,7 @@ export function resolveOptions(
     music: bitrateOf(bitrate.music ?? 96, '"music" of "bitrate"'),
     speech: bitrateOf(bitrate.speech ?? 48, '"speech" of "bitrate"'),
   }
-  const edits = editsOf(input, { mono: 'same', loudness: false, trim: false }, '')
+  const edits = editsOf(input, { mono: 'same', loudness: false, trim: false, loop: 'auto' }, '')
 
   const sounds: ResolvedOptions['sounds'] = []
   if (input.sounds !== undefined) {

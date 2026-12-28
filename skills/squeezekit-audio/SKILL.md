@@ -1,6 +1,6 @@
 ---
 name: squeezekit-audio
-description: Set up, configure and debug @squeezekit/vite-plugin-squeeze-audio, a Vite plugin that makes sounds and music smaller at build time with ffmpeg (Opus in WebM, AAC, mono, loudness, trimming). Use it when a project built with Vite or Vite+ has WAV, FLAC, MP3 or other audio files in audio elements, Howler, Phaser, PixiJS Sound, Tone.js or Web Audio, when sounds are large or not equally loud, and when the code mentions @squeezekit/vite-plugin-squeeze-audio or squeezeAudio.
+description: Set up, configure and debug @squeezekit/vite-plugin-squeeze-audio, a Vite plugin that makes sounds and music smaller at build time with ffmpeg (Opus in WebM, AAC, mono, loudness, trimming, loops). Use it when a project built with Vite or Vite+ has WAV, FLAC, MP3 or other audio files in audio elements, Howler, Phaser, PixiJS Sound, Tone.js or Web Audio, when sounds are large or not equally loud, and when the code mentions @squeezekit/vite-plugin-squeeze-audio or squeezeAudio.
 ---
 
 # SqueezeKit audio plugin
@@ -39,7 +39,9 @@ Start without options. The defaults suit most projects.
 | A podcast with music in the background        | `sounds: { '**/podcast/*': { kind: 'speech' } }`                       |
 | Less memory for sound effects                 | `mono: 'effects'`                                                      |
 | Smaller files in `public/` with the same name | `public: 'encode'`, then try it in all browsers                        |
-| A loop without a gap                          | `exclude` it, and use WAV or FLAC                                      |
+| A loop without a gap                          | Nothing, but play it with a script and not with `<audio loop>`         |
+| Sounds that play together in time             | `sounds: { '**/layers/*': { loop: true } }`                            |
+| Keep more than two channels                   | `exclude` the file. Surround sound becomes stereo without it           |
 
 Read [references/options.md](references/options.md) for every option, its type and default, and the environment variables. Do not guess option names: a wrong one stops the build. [references/how-it-works.md](references/how-it-works.md) explains the limits.
 
@@ -49,6 +51,9 @@ Read [references/options.md](references/options.md) for every option, its type a
 - Looking for `.webm` files of sounds that scripts load. With the default target of Vite they are AAC, because older versions of Safari cannot play Opus.
 - Using `<audio src="./song.mp3">` in Vue. It works in a build with this plugin, but not in dev. Write `<audio><source src="./song.mp3"></audio>`.
 - Looking for smaller sounds in `vite dev`. They are only created in a build.
+- Letting the plugin mix files whose channels are not for speakers, such as stems of a game. Look for sounds with more than two channels and ask the user, then `exclude` them.
+- Expecting that `<audio loop>` has no gap. It has one in every format, also with WAV. Use Web Audio, Howler or the sound system of the game engine.
+- Excluding loops, because older versions needed that. Remove these files from `exclude`.
 - Converting an MP3 file again to save a few percent. The plugin keeps the original when the new file is not much smaller.
 
 ## Check the result

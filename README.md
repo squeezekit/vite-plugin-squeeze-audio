@@ -42,8 +42,10 @@ Without ffmpeg, the build still works. Sounds then stay as they are, and MP3 fil
 - **Elements.** `<audio src="song.wav">` gets Opus, and AAC for browsers that cannot play it. This works in HTML, React, Vue and Svelte.
 - **Scripts.** A sound for Howler, Phaser, PixiJS or `decodeAudioData()` becomes one file, in a format that all of your browsers play.
 - **Listens first.** Speech gets half the data of music. Two channels with the same sound become one.
+- **Mixes surround sound.** 5.1, 7.1 and other layouts become stereo, as in a browser with two speakers.
 - **Loses nothing twice.** An MP3 file is only replaced when the new one is much smaller.
 - **Keeps the timing.** New sounds start and end where the originals do, also in Safari.
+- **Finds loops.** Music that a script repeats [has no gap](docs/how-it-works.md#loops), so it does not need a WAV file any more.
 - **If you want,** it makes all sounds equally loud, or removes silence at both ends.
 
 `vite dev` uses the original files.
@@ -95,8 +97,6 @@ There is also an [llms.txt](llms.txt) with a short summary and links to all docu
 Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-audio/issues).
 
 - **Sound sprites.** Put many short sounds into one file, so that a page or game needs fewer requests.
-- **Loops without a gap.** Music that repeats should not need a WAV or FLAC file any more.
-- **More than two channels.** Turn such sounds into stereo. Today they stay as they are.
 
 ## Contributing
 
