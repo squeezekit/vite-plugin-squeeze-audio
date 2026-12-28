@@ -72,7 +72,8 @@ describe('resolveOptions', () => {
     })
     expect(resolve({}, { SQUEEZEKIT_AUDIO_DISABLE: '1' }).disabled).toBe(true)
     process.env['SQUEEZEKIT_AUDIO_DISABLE'] = 'true'
-    expect(squeezeAudio()).toEqual([])
+    // Imports of sound sprites have to work anyway.
+    expect(squeezeAudio().map(({ name }) => name)).toEqual(['@squeezekit/vite-plugin-squeeze-audio:sprites'])
     delete process.env['SQUEEZEKIT_AUDIO_DISABLE']
   })
 })

@@ -19,26 +19,31 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 
 ## Code
 
-| File              | Task                                                                                      |
-| ----------------- | ----------------------------------------------------------------------------------------- |
-| `src/index.ts`    | Entry. Returns three Vite plugins: scripts and HTML, components, and output               |
-| `src/options.ts`  | Option types with their editor documentation, defaults and checks                         |
-| `src/context.ts`  | What the steps share in one build, all decisions, and when an original stays              |
-| `src/analyze.ts`  | Decodes a sound once and measures it                                                      |
-| `src/loudness.ts` | How loud a sound is, in LUFS                                                              |
-| `src/speech.ts`   | Tells speech and music apart                                                              |
-| `src/downmix.ts`  | Turns more than two channels into stereo, for the plugin and for ffmpeg                   |
-| `src/loop.ts`     | Finds loops, and gives an encoder what comes before and after them                        |
-| `src/encode.ts`   | The settings of ffmpeg                                                                    |
-| `src/m4a.ts`      | Corrects the start of AAC files, sets the end of loops, and reads the length              |
-| `src/webm.ts`     | Writes Opus loops, because ffmpeg cannot say how much players have to skip                |
-| `src/mp3.ts`      | Removes covers and tags from MP3 files, without ffmpeg                                    |
-| `src/facts.ts`    | Length, channels and memory of a file, without ffmpeg                                     |
-| `src/markup.ts`   | Changes `<audio>` elements, the same for all file types                                   |
-| `src/tools.ts`    | What `@squeezekit/vite-plugin-squeeze` and the `squeezekit` command use from this package |
-| `src/try.ts`      | Encodes one sound with the normal options, to see how small it gets                       |
-| `src/report.ts`   | What is printed after a build                                                             |
-| `playground/`     | Plays built sounds and compares them with the originals                                   |
+| File                   | Task                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `src/index.ts`         | Entry. Returns four Vite plugins: sprites, scripts and HTML, components, and output       |
+| `src/options.ts`       | Option types with their editor documentation, defaults and checks                         |
+| `src/context.ts`       | What the steps share in one build, all decisions, and when an original stays              |
+| `src/analyze.ts`       | Decodes a sound once and measures it                                                      |
+| `src/loudness.ts`      | How loud a sound is, in LUFS                                                              |
+| `src/speech.ts`        | Tells speech and music apart                                                              |
+| `src/downmix.ts`       | Turns more than two channels into stereo, for the plugin and for ffmpeg                   |
+| `src/loop.ts`          | Finds loops, and gives an encoder what comes before and after them                        |
+| `src/encode.ts`        | The settings of ffmpeg                                                                    |
+| `src/m4a.ts`           | Corrects the start of AAC files, sets the end of loops, and reads the length              |
+| `src/webm.ts`          | Writes Opus loops, because ffmpeg cannot say how much players have to skip                |
+| `src/sprite-plugin.ts` | `import effects from './effects?sprite'`, in builds and in dev                            |
+| `src/sprite.ts`        | Which sounds of a folder are in a sprite, and where                                       |
+| `src/parts.ts`         | Encodes each sound of a sprite alone, and joins their packets                             |
+| `src/browser.ts`       | The code of a sprite in the browser, also without ffmpeg                                  |
+| `client.d.ts`          | Types for `?sprite`, published as it is                                                   |
+| `src/mp3.ts`           | Removes covers and tags from MP3 files, without ffmpeg                                    |
+| `src/facts.ts`         | Length, channels and memory of a file, without ffmpeg                                     |
+| `src/markup.ts`        | Changes `<audio>` elements, the same for all file types                                   |
+| `src/tools.ts`         | What `@squeezekit/vite-plugin-squeeze` and the `squeezekit` command use from this package |
+| `src/try.ts`           | Encodes one sound with the normal options, to see how small it gets                       |
+| `src/report.ts`        | What is printed after a build                                                             |
+| `playground/`          | Plays built sounds and compares them with the originals                                   |
 
 `@squeezekit/core` finds elements in HTML, JSX, Vue and Svelte, and it finds ffmpeg.
 
@@ -81,6 +86,17 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - `<audio loop>` has a gap in every browser, also with WAV. Do not promise more in the documents.
 - Browsers play mono on two speakers, so its loudness counts twice, as with `dualmono` in ffmpeg.
 - Somebody can use the plugin twice. `created` in `src/context.ts` knows the files of all instances.
+- A sprite must not be encoded as a whole. libopus writes 0.4 seconds of silence after a sound with as many bytes as the sound, and the file got up to twice as large. `src/parts.ts` writes packets with silence itself, with 3 bytes each.
+- Decoders remember what came before. They need 80 ms of silence before a sound, or it sounds different at its start than in a single file.
+- Sounds in a sprite start at multiples of 20 ms. These are whole packets of Opus, whole milliseconds, and whole samples with 44,100 per second too.
+- `aformat=channel_layouts=stereo` makes mono 3 dB quieter. `encodePart` uses `pan` with the full volume on both sides.
+- `loop` in a sprite is only `true` when the options say it. The plugin takes 63 of 100 short effects for loops, and Howler would repeat them until somebody stops it.
+- The import of a sprite ends with `/url` and not with `.webm`, or the plugin for videos would take it.
+- `addWatchFile()` with a folder is right for a build. In dev, Vite would try to import the folder, so `server.watcher` gets it.
+- The sprite plugin has no `apply`, and `SQUEEZEKIT_AUDIO_DISABLE` keeps it, because the code of a project does not run without its import.
+- Raise `VERSION` in `src/sprite.ts` when the same sounds give another sprite, or when `src/parts.ts` gives other packets.
 - `sideEffects: false` in `package.json` also counts for files in this folder. The playground has its own `package.json`, or its pages would be empty.
+
+`docs/sprites.md` has examples for Howler, Phaser and Web Audio. After changes there, run them in a browser too. Neither library is installed here, so use a folder outside of this one.
 
 `docs/options.md` has to match `src/options.ts`. `test/docs.test.ts` checks this, and also examples and links in the documents.

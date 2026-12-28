@@ -8,7 +8,7 @@ import { OPTION_NAMES, resolveOptions } from '../src/options.ts'
 const root = path.join(import.meta.dirname, '..')
 const read = (file: string): Promise<string> => readFile(path.join(root, file), 'utf8')
 const skill = 'skills/squeezekit-audio'
-const copies = ['options.md', 'how-it-works.md']
+const copies = ['options.md', 'how-it-works.md', 'sprites.md']
 const documents = [
   'README.md',
   'AGENTS.md',

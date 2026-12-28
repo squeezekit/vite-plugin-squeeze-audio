@@ -5,6 +5,7 @@
   "keywords": [
     "aac",
     "audio",
+    "audio-sprite",
     "compression",
     "ffmpeg",
     "mp3",
@@ -26,6 +27,7 @@
   },
   "funding": "https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md",
   "files": [
+    "client.d.ts",
     "dist",
     "docs",
     "skills",
@@ -43,6 +45,9 @@
     "./tools": {
       "types": "./dist/tools.d.ts",
       "default": "./dist/tools.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
     },
     "./package.json": "./package.json"
   },

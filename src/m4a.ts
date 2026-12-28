@@ -3,8 +3,8 @@
  * `<audio>` element of Safari always skips 2112, like files from Apple need it. The encoder of
  * ffmpeg only adds 1024, so Safari would cut off the first 25 ms of each sound.
  */
-const APPLE_START = 2112
-const FFMPEG_START = 1024
+export const APPLE_START = 2112
+export const FFMPEG_START = 1024
 /** What has to be added in front, in samples: silence, or the end of a loop. */
 export const MISSING: number = APPLE_START - FFMPEG_START
 

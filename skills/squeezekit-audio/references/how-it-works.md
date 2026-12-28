@@ -6,7 +6,7 @@
 4. **Compare.** A new file has to be smaller. If the original is compressed already, such as MP3, the new file must be at least 20% smaller, because the sound loses a little every time. Otherwise the original stays, and MP3 files only lose their tags.
 5. **Write.** The results go to a cache, so the next build is fast.
 
-Nothing changes in `vite dev`.
+In `vite dev`, only [sound sprites](sprites.md) are created. Everything else uses the original files.
 
 ## Elements and scripts
 
@@ -70,6 +70,8 @@ The plugin needs ffmpeg 8 or later. The build never fails because ffmpeg is miss
 ## What to know
 
 **Memory.** A script that decodes a sound needs 23 MB for one minute of stereo, no matter how small the file is. Mono needs half of it, and 5.1 three times as much. Play long music with an `<audio>` element, which only decodes what it needs.
+
+**Many short sounds.** Import their folder as a [sound sprite](sprites.md) when your host uses HTTP/1.1 or counts requests.
 
 **Timing.** AAC files start with some samples that a player has to skip. Safari always skips 2112 of them, but ffmpeg only writes 1024. The plugin adds the rest, or Safari would cut off the start. When Chrome decodes Opus in a script, half a millisecond is missing at the start. [Loops](#loops) do not have this problem.
 

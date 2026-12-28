@@ -47,8 +47,9 @@ Without ffmpeg, the build still works. Sounds then stay as they are, and MP3 fil
 - **Keeps the timing.** New sounds start and end where the originals do, also in Safari.
 - **Finds loops.** Music that a script repeats [has no gap](docs/how-it-works.md#loops), so it does not need a WAV file any more.
 - **If you want,** it makes all sounds equally loud, or removes silence at both ends.
+- **Many sounds in one file.** Import a folder as a [sound sprite](#many-sounds-in-one-file).
 
-`vite dev` uses the original files.
+`vite dev` uses the original files, and only creates sound sprites.
 
 ## How large is a minute?
 
@@ -76,9 +77,24 @@ squeezeAudio({
 })
 ```
 
+## Many sounds in one file
+
+Some pages and games have many short sounds. You can import a folder of them as one file, for Howler, Phaser or Web Audio:
+
+```ts
+import { Howl } from 'howler'
+import effects from './sounds/effects?sprite'
+
+const sounds = new Howl(effects)
+sounds.play('jump')
+```
+
+This saves requests. In our test with 100 sounds and HTTP/1.1, all of them were ready after 0.7 seconds, and without a sprite after 1.3. With HTTP/2, there was almost no difference. [Examples, and when a sprite helps](docs/sprites.md)
+
 ## Documentation
 
 - [All options](docs/options.md)
+- [Sound sprites](docs/sprites.md)
 - [How it works, and its limits](docs/how-it-works.md)
 - [Changelog](CHANGELOG.md)
 
@@ -94,9 +110,7 @@ There is also an [llms.txt](llms.txt) with a short summary and links to all docu
 
 ## Roadmap
 
-Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-audio/issues).
-
-- **Sound sprites.** Put many short sounds into one file, so that a page or game needs fewer requests.
+Everything that was planned here is done. If you need something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-audio/issues).
 
 ## Contributing
 

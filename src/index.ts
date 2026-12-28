@@ -12,6 +12,7 @@ import { parseSync, type Plugin, type ResolvedConfig, type Rolldown } from 'vite
 import { SOUND_FILE, createContext, type Context } from './context.ts'
 import { audioChanger } from './markup.ts'
 import { NAME, resolveOptions, type AudioOptions } from './options.ts'
+import { spritePlugin } from './sprite-plugin.ts'
 
 export type {
   AudioFormat,
@@ -34,7 +35,8 @@ const ELEMENTS = ['audio']
 /**
  * Makes sounds and music smaller at build time. Works with the URLs you already use: `<audio>`
  * and `<source>` elements, imports, `import.meta.glob`, `new URL(…, import.meta.url)` and files
- * in `public/`. Nothing changes in dev.
+ * in `public/`. `import effects from './effects?sprite'` puts all sounds of a folder into one
+ * file, also in dev. Nothing else changes there.
  *
  * @example
  * import { defineConfig } from 'vite'
@@ -46,8 +48,6 @@ const ELEMENTS = ['audio']
  */
 export function squeezeAudio(options: AudioOptions = {}): Plugin[] {
   const resolved = resolveOptions(options)
-  if (resolved.disabled) return []
-
   let config: ResolvedConfig
   let context: Context
   let compiler: (name: string) => Promise<unknown>
@@ -68,15 +68,21 @@ export function squeezeAudio(options: AudioOptions = {}): Plugin[] {
     fail: (error, id, line) => fail(context.report, resolved.onError, error, id, line),
   })
 
-  const sounds: Plugin = {
-    name: NAME,
-    apply: 'build',
-    enforce: 'pre',
-    configResolved(final) {
+  const sprites = spritePlugin(
+    () => context,
+    (final) => {
       config = final
       context = createContext(resolved, final)
       compiler = compilerLoader(final.root)
     },
+  )
+  // The code of the project does not work without its sprites.
+  if (resolved.disabled) return [sprites]
+
+  const sounds: Plugin = {
+    name: NAME,
+    apply: 'build',
+    enforce: 'pre',
     buildStart() {
       // In watch mode, the sounds can change between two builds.
       if (this.meta.watchMode) context = createContext(resolved, config)
@@ -170,7 +176,7 @@ export function squeezeAudio(options: AudioOptions = {}): Plugin[] {
     },
   }
 
-  return [sounds, components, output]
+  return [sprites, sounds, components, output]
 }
 
 export default squeezeAudio

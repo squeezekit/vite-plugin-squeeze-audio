@@ -20,6 +20,7 @@ import { readFacts } from './facts.ts'
 import { cleanMp3 } from './mp3.ts'
 import { NAME, type AudioFormat, type ResolvedOptions, type Settings, type SoundKind } from './options.ts'
 import { Report, type Entry } from './report.ts'
+import { createSprite, type Sprite } from './sprite.ts'
 
 /** Raise this when the same options give other sounds than before. */
 const VERSION = 1
@@ -87,6 +88,10 @@ export interface Context {
   versions(file: string, repeats?: boolean): Promise<Version[] | undefined>
   /** A file for `public/`, where the name has to stay the same. */
   squeezePublic(file: string): Promise<string | undefined>
+  /** One file with all sounds of a folder. */
+  sprite(folder: string): Promise<Sprite>
+  /** Whether the options allow to change a sound. */
+  accepts(file: string): boolean
   /** Whether Vite puts a sound into the page or script that uses it, and nothing else has to happen. */
   inlines(file: string): Promise<boolean>
 }
@@ -177,10 +182,15 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
     return ffmpeg
   }
 
-  const finish = (file: string, variant: Variant, type: string, entry: Entry): Result => {
+  /** `file` is the original, or the folder of a sprite. */
+  const remember = (file: string, variant: Variant): void => {
     created.add(path.normalize(variant.file))
     setOrigin(variant.file, file)
     report.variant(variant.file, variant.cached)
+  }
+
+  const finish = (file: string, variant: Variant, type: string, entry: Entry): Result => {
+    remember(file, variant)
     return { file: variant.file, bytes: variant.bytes, type, entry }
   }
 
@@ -257,6 +267,14 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
     return finish(file, variant, MIME['mp3']!, { before: content.length, after: variant.bytes })
   }
 
+  /** Applies the `onError` option. */
+  const failed = (message: string, file: string, error: unknown): void => {
+    if (options.onError === 'fail') {
+      throw Object.assign(new Error(message, { cause: error }), { id: file, plugin: NAME })
+    }
+    report.warn(message)
+  }
+
   const results = new Map<string, Promise<Result | undefined>>()
   /** Creates each file only once, and applies the `onError` option. */
   const once = (file: string, way: AudioFormat | 'clean', repeats = false): Promise<Result | undefined> => {
@@ -265,11 +283,7 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
     if (!result) {
       result = (way === 'clean' ? cleaned(file) : encoded(file, way, repeats)).catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : String(error)
-        const message = `Cannot change the sound ${report.relative(file)}: ${reason}.`
-        if (options.onError === 'fail') {
-          throw Object.assign(new Error(message, { cause: error }), { id: file, plugin: NAME })
-        }
-        report.warn(message)
+        failed(`Cannot change the sound ${report.relative(file)}: ${reason}.`, file, error)
         return undefined
       })
       results.set(id, result)
@@ -316,6 +330,20 @@ export function createContext(options: ResolvedOptions, config: ResolvedConfig):
       if (!result && !encodes && !/\.mp3$/i.test(file)) report.kept(file, (await stat(file)).size)
       return told(file, result)?.file
     },
+    sprite: (folder) =>
+      createSprite(folder, SOUND_FILE, {
+        report,
+        cache,
+        format: common,
+        accepts,
+        settingsFor,
+        plan: planJob,
+        analyze: analyzeOnce,
+        encoder: (file) => encoderFor(file, [common]),
+        fail: failed,
+        finish: (variant) => remember(folder, variant),
+      }),
+    accepts,
     inlines: async (file) => !hasEdits(settingsFor(file)) && isInlined(config, file),
   }
 }

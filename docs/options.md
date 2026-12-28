@@ -58,6 +58,8 @@ Which sounds have to [repeat without a gap](how-it-works.md#loops) when a script
 - `true` treats every sound like that, also with silence at its ends. Use it in [`sounds`](#sounds) for sounds that play together and have to stay in time, and for a loop that the plugin does not find. `report: 'verbose'` shows which ones it found.
 - `false` never does.
 
+In a [sound sprite](sprites.md#loops), libraries repeat a sound with `true` until you stop it.
+
 ### `sounds`
 
 **Type:** `Record<string, SoundSettings>`\
@@ -102,14 +104,14 @@ It is better to import sounds in your code. They then get the best format, and a
 **Type:** `string | RegExp | (string | RegExp)[]`\
 **Default:** `null`
 
-Only change sounds that match. Globs are resolved from the Vite root.
+Only change sounds that match. Globs are resolved from the Vite root. Others are also not in [sound sprites](sprites.md).
 
 ### `exclude`
 
 **Type:** `string | RegExp | (string | RegExp)[]`\
 **Default:** `null`
 
-Never change sounds that match. Use it for files with more than two channels that have to keep all of them.
+Never change sounds that match, and leave them out of [sound sprites](sprites.md). Use it for files with more than two channels that have to keep all of them.
 
 ## Build
 
@@ -139,7 +141,7 @@ How many sounds are created at the same time. Without it, this is half of the pr
 **Type:** `'fail' | 'warn'`\
 **Default:** `'fail'`
 
-What to do when a sound cannot be read: stop the build, or print a warning and keep the file. A missing ffmpeg is never an error.
+What to do when a sound cannot be read: stop the build, or print a warning and keep the file. A [sound sprite](sprites.md) then does not have this sound. A missing ffmpeg is never an error.
 
 ### `report`
 
@@ -154,7 +156,7 @@ They win over the options.
 
 | Variable                       | Value                                                                                               |
 | ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `SQUEEZEKIT_AUDIO_DISABLE`     | `1` turns the plugin off                                                                            |
+| `SQUEEZEKIT_AUDIO_DISABLE`     | `1` turns the plugin off. Only [sound sprites](sprites.md) still work                               |
 | `SQUEEZEKIT_AUDIO_CACHE_DIR`   | [`cacheDir`](#cachedir)                                                                             |
 | `SQUEEZEKIT_AUDIO_CONCURRENCY` | [`concurrency`](#concurrency)                                                                       |
 | `SQUEEZEKIT_FFMPEG`            | The path of ffmpeg, for all plugins that need it. The option [`ffmpeg`](#ffmpeg) wins over this one |

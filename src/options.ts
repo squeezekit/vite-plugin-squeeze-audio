@@ -36,7 +36,7 @@ export interface SoundEdits {
    * Which sounds have to repeat without a gap when a script plays them, such as music in a game.
    * - `'auto'` finds sounds whose end goes on in the start.
    * - `true` treats every sound like that, also with silence at its ends. Use it for sounds that
-   *   play together and have to stay in time.
+   *   play together and have to stay in time. In a sound sprite, libraries then repeat the sound.
    * - `false` never does.
    * @default 'auto'
    */
@@ -86,9 +86,12 @@ export interface AudioOptions extends SoundEdits {
    * @default the one from a package of the project, or from the system
    */
   ffmpeg?: string
-  /** Only change sounds that match. */
+  /** Only change sounds that match. Others are also not in sound sprites. */
   include?: FilterPattern
-  /** Never change sounds that match, for example files that have to keep more than two channels. */
+  /**
+   * Never change sounds that match, and leave them out of sound sprites. Use it for files that have
+   * to keep more than two channels.
+   */
   exclude?: FilterPattern
   /**
    * Where finished sounds are kept.
