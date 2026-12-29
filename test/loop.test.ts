@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { findFfmpeg, type Ffmpeg } from '@squeezekit/core/ffmpeg'
 import { beforeAll, describe, expect, it } from 'vite-plus/test'
@@ -186,11 +186,29 @@ describe('Opus in WebM', () => {
     expect(channels[0]).toHaveLength(12.345 * 48_000)
     expect((await measureSound(file))!.seconds).toBeCloseTo(12.345, 3)
     // Players use the list of clusters to jump into a sound.
-    const from = ffmpeg(['-ss', '7.5', '-i', file, '-t', '0.5', '-c:a', 'pcm_f32le', '-f', 'f32le', 'pipe:1'])
-    const part = new Float32Array(new Uint8Array(from).buffer)
+    const jump = (from: string, at: string): Float32Array => {
+      const out = ['-t', '0.5', '-c:a', 'pcm_f32le', '-f', 'f32le', 'pipe:1']
+      return new Float32Array(new Uint8Array(ffmpeg(['-ss', at, '-i', from, ...out])).buffer)
+    }
+    const part = jump(file, '7.5')
     expect(part).toHaveLength(24_000)
-    const expected = channels[0]!.subarray(360_000, 384_000)
-    expect(errorAt(expected, part, 12_000)).toBeLessThan(-40)
+    /** How many samples too late the part starts, and how different it is then. */
+    const placeOf = (all: Channel, found: Float32Array): { late: number; error: number } => {
+      let best = { late: 0, error: Infinity }
+      for (let late = -4800; late <= 4800; late++) {
+        const error = errorAt(all.subarray(360_000 + late, 384_000 + late), found, 12_000)
+        if (error < best.error) best = { late, error }
+      }
+      return best
+    }
+    const plain = `${file}.plain.webm`
+    ffmpeg(['-i', file, '-c:a', 'libopus', '-b:a', '96k', plain])
+    // ffmpeg 9 is 48 samples off in its own files, because they do not start after whole milliseconds.
+    const usual = placeOf((await decode(await readFile(plain), 'webm')).channels[0]!, jump(plain, '7.5'))
+    const place = placeOf(channels[0]!, part)
+    const about = JSON.stringify({ place, usual })
+    expect(place.error, about).toBeLessThan(-40)
+    expect(Math.abs(place.late), about).toBeLessThanOrEqual(Math.abs(usual.late))
   })
 
   it.each([50, 480, 700, 1500])('has the right length with only %i samples', async (frames) => {

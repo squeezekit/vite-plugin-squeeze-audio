@@ -2,6 +2,10 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- On Windows, the message about a missing ffmpeg counted some sounds twice
+
 ## 0.4.0
 
 - Puts all sounds of a folder into one file, with `import effects from './sounds/effects?sprite'`. The import has the places of the sounds for Howler, Phaser and Web Audio, and it also works in `vite dev`

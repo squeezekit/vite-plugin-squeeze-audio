@@ -77,7 +77,8 @@ export class Report extends Messages {
   }
 
   needsFfmpeg(file: string): void {
-    this.#waiting.add(file)
+    // On Windows, the same file can come with `/` and with `\\`.
+    this.#waiting.add(this.relative(file))
   }
 
   kept(file: string, bytes: number): void {

@@ -367,7 +367,7 @@ describe('?sprite', () => {
   it('lets other plugins use the same query', async () => {
     const other = {
       name: 'other',
-      load: (id: string) => (id.endsWith('/icons?sprite') ? 'export default "icons"' : undefined),
+      load: (id: string) => (path.basename(id) === 'icons?sprite' ? 'export default "icons"' : undefined),
       resolveId: (id: string, importer?: string) =>
         id === './icons?sprite' ? path.join(path.dirname(importer!), 'icons?sprite') : undefined,
     }
