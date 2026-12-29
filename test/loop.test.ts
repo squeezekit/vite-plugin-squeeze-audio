@@ -193,7 +193,7 @@ describe('Opus in WebM', () => {
     const part = jump(file, '7.5')
     expect(part).toHaveLength(24_000)
     /** How many samples too late the part starts, and how different it is then. */
-    const placeOf = (all: Channel, found: Float32Array): { late: number; error: number } => {
+    const placeOf = (all: Float32Array, found: Float32Array): { late: number; error: number } => {
       let best = { late: 0, error: Infinity }
       for (let late = -4800; late <= 4800; late++) {
         const error = errorAt(all.subarray(360_000 + late, 384_000 + late), found, 12_000)
