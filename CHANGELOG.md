@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.4.0
 
 - Puts all sounds of a folder into one file, with `import effects from './sounds/effects?sprite'`. The import has the places of the sounds for Howler, Phaser and Web Audio, and it also works in `vite dev`
 - Loops repeat without a gap when a script plays them. The plugin finds them by listening, and the new option `loop` sets it. Their files get new names once
