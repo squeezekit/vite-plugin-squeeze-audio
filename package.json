@@ -1,6 +1,6 @@
 {
   "name": "@squeezekit/vite-plugin-squeeze-audio",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Vite plugin that makes sounds and music smaller at build time, for audio elements and Web Audio.",
   "keywords": [
     "aac",

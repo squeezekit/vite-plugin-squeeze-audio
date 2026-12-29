@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.4.1
 
 - On Windows, the message about a missing ffmpeg counted some sounds twice
 
